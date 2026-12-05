@@ -20,7 +20,7 @@ from sklearn.metrics import (
     normalized_mutual_info_score,
     silhouette_score,
 )
-from sklearn.preprocessing import StandardScaler
+from sklearn.preprocessing import RobustScaler, StandardScaler
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -113,6 +113,85 @@ def evaluate_cluster_counts(
     return pd.DataFrame(records)
 
 
+def audit_features(df: pd.DataFrame, output_dir: Path) -> pd.DataFrame:
+    """Summarise feature distributions and boundary concentration."""
+    records = []
+    for column in FEATURES:
+        values = df[column].astype(float)
+        lower, upper = float(values.min()), float(values.max())
+        records.append({
+            "feature": column,
+            "count": int(values.count()),
+            "unique_values": int(values.nunique()),
+            "minimum": lower,
+            "q1": float(values.quantile(0.25)),
+            "median": float(values.median()),
+            "q3": float(values.quantile(0.75)),
+            "maximum": upper,
+            "share_at_minimum": float(values.eq(lower).mean()),
+            "share_at_maximum": float(values.eq(upper).mean()),
+        })
+    result = pd.DataFrame(records)
+    result.to_csv(output_dir / "feature_audit.csv", index=False)
+    return result
+
+
+def evaluate_scaling_sensitivity(X: pd.DataFrame, n_clusters: int) -> pd.DataFrame:
+    """Compare standard and robust scaling without treating either as best."""
+    records = []
+    fitted_labels = {}
+    for name, scaler in [
+        ("StandardScaler", StandardScaler()),
+        ("RobustScaler", RobustScaler()),
+    ]:
+        transformed = scaler.fit_transform(X)
+        model = KMeans(
+            n_clusters=n_clusters, init="k-means++", n_init=20, random_state=42
+        )
+        labels = model.fit_predict(transformed)
+        sizes = pd.Series(labels).value_counts().sort_index()
+        records.append({
+            "scaler": name,
+            "silhouette_score": float(silhouette_score(transformed, labels)),
+            "smallest_cluster_size": int(sizes.min()),
+            "largest_cluster_size": int(sizes.max()),
+            "cluster_sizes": ";".join(str(int(v)) for v in sizes.values),
+        })
+        fitted_labels[name] = labels
+    records.append({
+        "scaler": "partition_agreement",
+        "silhouette_score": np.nan,
+        "smallest_cluster_size": np.nan,
+        "largest_cluster_size": np.nan,
+        "cluster_sizes": (
+            "ARI(StandardScaler,RobustScaler)="
+            + f"{adjusted_rand_score(fitted_labels['StandardScaler'], fitted_labels['RobustScaler']):.4f}"
+        ),
+    })
+    return pd.DataFrame(records)
+
+
+def assess_seed_stability(X_scaled: np.ndarray, n_clusters: int) -> dict[str, float | int]:
+    """Measure agreement between K-Means partitions across fixed random seeds."""
+    seeds = [0, 7, 21, 42, 84]
+    partitions = []
+    for seed in seeds:
+        model = KMeans(
+            n_clusters=n_clusters, init="k-means++", n_init=20, random_state=seed
+        )
+        partitions.append(model.fit_predict(X_scaled))
+    scores = [
+        adjusted_rand_score(partitions[i], partitions[j])
+        for i in range(len(partitions))
+        for j in range(i + 1, len(partitions))
+    ]
+    return {
+        "seed_runs": len(seeds),
+        "mean_pairwise_ari": float(np.mean(scores)),
+        "minimum_pairwise_ari": float(np.min(scores)),
+    }
+
+
 def create_plots(
     df: pd.DataFrame,
     labels: np.ndarray,
@@ -181,6 +260,13 @@ def run_analysis(
     X = df[FEATURES].copy()
     X_scaled = StandardScaler().fit_transform(X)
 
+    audit_features(df, output_dir)
+    scaling_sensitivity = evaluate_scaling_sensitivity(X, n_clusters)
+    scaling_sensitivity.to_csv(
+        output_dir / "scaling_sensitivity.csv", index=False
+    )
+    stability = assess_seed_stability(X_scaled, n_clusters)
+
     evaluation = evaluate_cluster_counts(X_scaled, range(2, 9))
     selected = evaluation.loc[evaluation["n_clusters"] == n_clusters]
 
@@ -219,6 +305,8 @@ def run_analysis(
         "selected_k": int(n_clusters),
         "selected_silhouette": float(selected.iloc[0]["silhouette_score"]),
         "selected_inertia": float(selected.iloc[0]["inertia"]),
+        "mean_pairwise_seed_ari": float(stability["mean_pairwise_ari"]),
+        "minimum_pairwise_seed_ari": float(stability["minimum_pairwise_ari"]),
     }
 
     # The supplied label is excluded from fitting and used only post hoc.
