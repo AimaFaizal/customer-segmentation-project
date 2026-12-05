@@ -46,6 +46,7 @@ customer-segmentation-project/
 │   └── customer_segmentation.py
 ├── outputs/                       # generated when the script is run
 ├── Customer_Segmentation_Analysis.ipynb  # original exploratory notebook
+├── customer_segmentation_walkthrough.ipynb # structured analytical walkthrough
 ├── README.md
 ├── DATA_DICTIONARY.md
 └── requirements.txt
@@ -114,6 +115,8 @@ The script creates an `outputs/` directory containing:
 | `synthetic_label_cluster_comparison.csv` | Row-normalised comparison of supplied labels with fitted clusters, when labels are present |
 | `nearest_reference_candidates.csv` | Nearest non-reference records to the supplied Premium-Loyalists centroid, when labels are available |
 | `run_summary.csv` | Key run settings and evaluation metrics |
+| `feature_audit.csv` | Quantiles, unique-value counts and boundary concentration by feature |
+| `scaling_sensitivity.csv` | StandardScaler versus RobustScaler diagnostics and partition agreement |
 | `feature_distributions.png` | Feature distribution charts |
 | `cluster_count_comparison.png` | Inertia and silhouette comparison |
 | `cluster_scatter.png` | Income versus spending score, coloured by cluster |
@@ -132,13 +135,17 @@ K-Means uses distance calculations, so the selected numerical features are stand
 
 ### 3. Choosing k
 
-The script compares k values from 2 to 8 using inertia and silhouette score. Silhouette scores measure how close observations are to their own cluster compared with the nearest alternative cluster. They are one diagnostic, not a complete test of business usefulness or statistical validity.
+The script compares k values from 2 to 8 using inertia and silhouette score. It also compares StandardScaler with RobustScaler and records cluster-size differences and partition agreement. Silhouette scores measure how close observations are to their own cluster compared with the nearest alternative cluster. They are one diagnostic, not a complete test of business usefulness or statistical validity.
 
 ### 4. Post-hoc label comparison
 
 The supplied `True_Segment` field is kept outside the model inputs. Adjusted Rand Index and Normalized Mutual Information are calculated after clustering to compare the unsupervised assignments with the synthetic labels. Agreement with generated labels does not establish that the segments represent real customer behaviour.
 
-### 5. Nearest-centroid illustration
+### 5. Stability and scaling sensitivity
+
+The workflow compares StandardScaler and RobustScaler at the selected k and records their silhouette scores, cluster sizes and Adjusted Rand Index (ARI) agreement. It also repeats K-Means across five fixed random seeds and reports mean and minimum pairwise ARI. These are sensitivity diagnostics, not proof of a uniquely correct solution.
+
+### 6. Nearest-centroid illustration
 
 The optional candidate export calculates distance to the centroid of records labelled `Premium-Loyalists`, then selects the nearest records outside that reference group. This is a simple similarity demonstration only. It is not trained on campaign response data, does not estimate conversion probability, and should not be used to activate advertising audiences.
 
@@ -157,6 +164,10 @@ The optional candidate export calculates distance to the centroid of records lab
 - Assess cluster stability across random seeds and samples.
 - Use a clearly documented real or independently sourced dataset for a separate applied project.
 - If campaign response data becomes available, design a separate supervised modelling task with appropriate outcome definitions and validation.
+
+## Analytical walkthrough
+
+`customer_segmentation_walkthrough.ipynb` presents the analysis step by step: data checks, feature audit, distribution review, scaling sensitivity, candidate-k comparison, seed stability, cluster profiling and post-hoc comparison with supplied labels. It contains no precomputed results; run the notebook from the repository root after installing the dependencies.
 
 ## Automated checks
 
