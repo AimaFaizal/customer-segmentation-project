@@ -99,7 +99,7 @@ To change the number of nearest reference candidates:
 python src/customer_segmentation.py --n-clusters 4 --lookalikes 100
 ```
 
-The script uses a fixed random seed and multiple K-Means initialisations for reproducibility. The default of four clusters is retained to make comparison with the original project possible; it should not be interpreted as proof that four is the uniquely correct solution.
+The script uses a fixed random seed and multiple K-Means initialisations for reproducibility. Basic input checks reject missing required values, duplicate customer IDs, non-numeric or non-finite feature values, and values outside the observed bounded-score ranges. The default of four clusters is retained to make comparison with the original project possible; it should not be interpreted as proof that four is the uniquely correct solution.
 
 ## Generated outputs
 
@@ -109,7 +109,9 @@ The script creates an `outputs/` directory containing:
 |---|---|
 | `cluster_count_evaluation.csv` | Inertia and silhouette scores for k = 2–8 |
 | `segmented_customers.csv` | Original records with assigned cluster IDs |
-| `cluster_profiles.csv` | Cluster-level counts and feature summaries |
+| `cluster_profiles.csv` | Cluster-level feature counts and summary statistics |
+| `cluster_sizes.csv` | Number and share of records assigned to each cluster |
+| `synthetic_label_cluster_comparison.csv` | Row-normalised comparison of supplied labels with fitted clusters, when labels are present |
 | `nearest_reference_candidates.csv` | Nearest non-reference records to the supplied Premium-Loyalists centroid, when labels are available |
 | `run_summary.csv` | Key run settings and evaluation metrics |
 | `feature_distributions.png` | Feature distribution charts |
@@ -155,6 +157,17 @@ The optional candidate export calculates distance to the centroid of records lab
 - Assess cluster stability across random seeds and samples.
 - Use a clearly documented real or independently sourced dataset for a separate applied project.
 - If campaign response data becomes available, design a separate supervised modelling task with appropriate outcome definitions and validation.
+
+## Automated checks
+
+A GitHub Actions workflow runs the Python test suite on pushes to `main` and the portfolio review branches, and on pull requests targeting `main`. The tests cover key input-validation behaviour and the cluster-count evaluation output.
+
+Run the tests locally from the repository root with:
+
+```bash
+python -m pip install -r requirements.txt pytest
+python -m pytest -q
+```
 
 ## References
 
