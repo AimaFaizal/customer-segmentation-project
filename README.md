@@ -171,7 +171,7 @@ The optional candidate export calculates distance to the centroid of records lab
 
 ## Automated checks
 
-A GitHub Actions workflow runs the Python test suite on pushes to `main` and the portfolio review branches, and on pull requests targeting `main`. The tests cover key input-validation behaviour and the cluster-count evaluation output.
+A GitHub Actions workflow runs the Python test suite on pushes to `main` and the portfolio review branches, and on pull requests targeting `main`. The tests cover key input-validation behaviour, cluster-count evaluation, scaling-sensitivity diagnostics and seed-stability calculations.
 
 Run the tests locally from the repository root with:
 
