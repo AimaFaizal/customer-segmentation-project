@@ -152,7 +152,8 @@ The optional candidate export calculates distance to the centroid of records lab
 ## Key interpretation cautions
 
 - The supplied data is synthetic and contains exactly equal counts across the four provided labels.
-- Several feature values are highly concentrated at the ends of their scales. This can influence distance-based clustering and segment interpretation.
+- Boundary concentration is substantial: 49.6% of Spending_Score values are 1, 43.7% are 100, 30.3% of Credit_Score values are 300, and 55.4% of Online_Activity values are 5. This can influence distance-based clustering and segment interpretation.
+- Annual_Income ranges from approximately 20.47 to 131,334.05, but its currency and generation method are unknown; the unusually low minimum warrants investigation.
 - The source file does not specify the currency for annual income or the provenance of the credit-score values.
 - No real customer, transaction, media-cost, impression, click, conversion or revenue records are included.
 - Any marketing recommendations should be treated as hypotheses for further research, not measured outcomes.
