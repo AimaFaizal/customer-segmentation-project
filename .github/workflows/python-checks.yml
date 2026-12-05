@@ -19,4 +19,9 @@ jobs:
           python-version: "3.11"
       - run: python -m pip install --upgrade pip
       - run: python -m pip install -r requirements.txt pytest
-      - run: python -m pytest -q
+      - name: Run automated tests
+        run: python -m pytest -q
+      - name: Execute the full analysis on the supplied dataset
+        run: python src/customer_segmentation.py --output-dir /tmp/customer-segmentation-ci-outputs
+      - name: Validate notebook JSON
+        run: python -c "import json; json.load(open('customer_segmentation_walkthrough.ipynb', encoding='utf-8'))"
