@@ -53,10 +53,8 @@ def load_data(path: Path) -> pd.DataFrame:
     missing_columns = sorted(set(REQUIRED_COLUMNS) - set(df.columns))
     if missing_columns:
         raise ValueError(f"Missing required columns: {missing_columns}")
-
     if df.empty:
         raise ValueError("The dataset contains no rows.")
-
     if df["CustomerID"].duplicated().any():
         raise ValueError("CustomerID contains duplicate values.")
 
@@ -75,8 +73,7 @@ def load_data(path: Path) -> pd.DataFrame:
     if "True_Segment" in df.columns and df["True_Segment"].isna().any():
         raise ValueError("True_Segment contains missing values.")
 
-    # These checks describe the observed scale of this supplied dataset;
-    # they are not universal business or credit-scoring rules.
+    # These checks describe this supplied dataset, not universal standards.
     observed_bounds = {
         "Spending_Score": (1, 100),
         "Credit_Score": (300, 850),
@@ -89,7 +86,6 @@ def load_data(path: Path) -> pd.DataFrame:
                 f"{column} has {int(outside.sum())} values outside the "
                 f"dataset's documented observed range [{lower}, {upper}]."
             )
-
     return df
 
 
@@ -97,35 +93,33 @@ def evaluate_cluster_counts(
     scaled_features: np.ndarray, candidates: range
 ) -> pd.DataFrame:
     """Compare candidate k values using inertia and silhouette score."""
+    if scaled_features.ndim != 2 or len(scaled_features) < 3:
+        raise ValueError("At least three observations are required.")
     records = []
     for k in candidates:
+        if k < 2 or k >= len(scaled_features):
+            raise ValueError("Each candidate k must be >= 2 and < row count.")
         model = KMeans(
-            n_clusters=k,
-            init="k-means++",
-            n_init=20,
-            random_state=42,
+            n_clusters=k, init="k-means++", n_init=20, random_state=42
         )
         labels = model.fit_predict(scaled_features)
-        records.append(
-            {
-                "n_clusters": k,
-                "inertia": float(model.inertia_),
-                "silhouette_score": float(
-                    silhouette_score(scaled_features, labels)
-                ),
-            }
-        )
+        if len(np.unique(labels)) < 2:
+            raise ValueError(f"K-Means produced fewer than two clusters for k={k}.")
+        records.append({
+            "n_clusters": k,
+            "inertia": float(model.inertia_),
+            "silhouette_score": float(silhouette_score(scaled_features, labels)),
+        })
     return pd.DataFrame(records)
 
 
 def create_plots(
     df: pd.DataFrame,
-    scaled_features: np.ndarray,
     labels: np.ndarray,
     evaluation: pd.DataFrame,
     output_dir: Path,
 ) -> None:
-    """Save simple exploratory and clustering charts."""
+    """Save exploratory feature and clustering charts."""
     output_dir.mkdir(parents=True, exist_ok=True)
 
     fig, axes = plt.subplots(2, 2, figsize=(12, 8))
@@ -140,17 +134,12 @@ def create_plots(
     plt.close(fig)
 
     fig, axes = plt.subplots(1, 2, figsize=(11, 4))
-    axes[0].plot(
-        evaluation["n_clusters"], evaluation["inertia"], marker="o"
-    )
+    axes[0].plot(evaluation["n_clusters"], evaluation["inertia"], marker="o")
     axes[0].set_title("K-Means inertia")
     axes[0].set_xlabel("Number of clusters (k)")
     axes[0].set_ylabel("Inertia")
-
     axes[1].plot(
-        evaluation["n_clusters"],
-        evaluation["silhouette_score"],
-        marker="o",
+        evaluation["n_clusters"], evaluation["silhouette_score"], marker="o"
     )
     axes[1].set_title("Silhouette score")
     axes[1].set_xlabel("Number of clusters (k)")
@@ -165,11 +154,8 @@ def create_plots(
     for cluster in sorted(plot_df["Cluster"].unique()):
         subset = plot_df[plot_df["Cluster"] == cluster]
         ax.scatter(
-            subset["Annual_Income"],
-            subset["Spending_Score"],
-            s=16,
-            alpha=0.55,
-            label=f"Cluster {cluster}",
+            subset["Annual_Income"], subset["Spending_Score"],
+            s=16, alpha=0.55, label=f"Cluster {cluster}"
         )
     ax.set_title("Clusters: annual income vs spending score")
     ax.set_xlabel("Annual income (dataset currency units)")
@@ -191,28 +177,17 @@ def run_analysis(
     if lookalike_count < 0:
         raise ValueError("lookalike_count cannot be negative.")
 
-    if not 2 <= n_clusters <= 8:
-        raise ValueError("n_clusters must be between 2 and 8.")
-    if lookalike_count < 0:
-        raise ValueError("lookalike_count cannot be negative.")
-
     df = load_data(data_path)
     X = df[FEATURES].copy()
-
-    scaler = StandardScaler()
-    X_scaled = scaler.fit_transform(X)
+    X_scaled = StandardScaler().fit_transform(X)
 
     evaluation = evaluate_cluster_counts(X_scaled, range(2, 9))
     selected = evaluation.loc[evaluation["n_clusters"] == n_clusters]
 
-    # Keep k explicit and configurable. The silhouette score is evidence for
-    # comparison, not an automatic declaration of the 'correct' number of
-    # customer segments.
+    # k remains explicit and configurable; the silhouette score is one
+    # diagnostic, not proof of a uniquely correct segmentation.
     model = KMeans(
-        n_clusters=n_clusters,
-        init="k-means++",
-        n_init=20,
-        random_state=42,
+        n_clusters=n_clusters, init="k-means++", n_init=20, random_state=42
     )
     labels = model.fit_predict(X_scaled)
 
@@ -231,23 +206,8 @@ def run_analysis(
     profiles.to_csv(output_dir / "cluster_profiles.csv")
 
     cluster_sizes = (
-        clustered["Cluster"]
-        .value_counts()
-        .sort_index()
-        .rename_axis("Cluster")
-        .reset_index(name="customer_count")
-    )
-    cluster_sizes["customer_share"] = (
-        cluster_sizes["customer_count"] / len(clustered)
-    ).round(4)
-    cluster_sizes.to_csv(output_dir / "cluster_sizes.csv", index=False)
-
-    cluster_sizes = (
-        clustered["Cluster"]
-        .value_counts()
-        .sort_index()
-        .rename_axis("Cluster")
-        .reset_index(name="customer_count")
+        clustered["Cluster"].value_counts().sort_index()
+        .rename_axis("Cluster").reset_index(name="customer_count")
     )
     cluster_sizes["customer_share"] = (
         cluster_sizes["customer_count"] / len(clustered)
@@ -261,9 +221,7 @@ def run_analysis(
         "selected_inertia": float(selected.iloc[0]["inertia"]),
     }
 
-    # True_Segment is deliberately excluded from model fitting. If present,
-    # use it only for a post-hoc comparison against the supplied synthetic
-    # labels. This does not establish real-world segment validity.
+    # The supplied label is excluded from fitting and used only post hoc.
     if "True_Segment" in df.columns:
         metrics["adjusted_rand_index_vs_synthetic_labels"] = float(
             adjusted_rand_score(df["True_Segment"], labels)
@@ -272,40 +230,29 @@ def run_analysis(
             normalized_mutual_info_score(df["True_Segment"], labels)
         )
         pd.crosstab(
-            df["True_Segment"],
-            clustered["Cluster"],
-            normalize="index",
-        ).round(4).to_csv(output_dir / "synthetic_label_cluster_comparison.csv")
-        pd.crosstab(
-            df["True_Segment"],
-            clustered["Cluster"],
-            normalize="index",
-        ).round(4).to_csv(output_dir / "synthetic_label_cluster_comparison.csv")
+            df["True_Segment"], clustered["Cluster"], normalize="index"
+        ).round(4).to_csv(
+            output_dir / "synthetic_label_cluster_comparison.csv"
+        )
 
-    # Optional nearest-centroid illustration. The reference label is used
-    # only after clustering to define an illustrative cohort. The resulting
-    # list is not a propensity score, conversion prediction, or activation
-    # recommendation.
-    lookalike_path = output_dir / "nearest_reference_candidates.csv"
-    if "True_Segment" in df.columns and "Premium-Loyalists" in set(
-        df["True_Segment"]
-    ):
+    # This is nearest-centroid similarity to a supplied synthetic cohort,
+    # not a propensity score, conversion prediction, or activation list.
+    if "True_Segment" in df.columns and "Premium-Loyalists" in set(df["True_Segment"]):
         reference_mask = df["True_Segment"].eq("Premium-Loyalists").to_numpy()
         reference_centroid = X_scaled[reference_mask].mean(axis=0)
         distances = np.linalg.norm(X_scaled - reference_centroid, axis=1)
-
         candidates = df.loc[~reference_mask].copy()
         candidates["distance_to_reference_centroid"] = distances[~reference_mask]
         candidates = candidates.nsmallest(
             lookalike_count, "distance_to_reference_centroid"
         )
-        candidates.to_csv(lookalike_path, index=False)
+        candidates.to_csv(output_dir / "nearest_reference_candidates.csv", index=False)
         metrics["nearest_reference_candidates"] = int(len(candidates))
 
-    create_plots(df, X_scaled, labels, evaluation, output_dir)
-
-    summary = pd.Series(metrics, name="value")
-    summary.to_csv(output_dir / "run_summary.csv", header=True)
+    create_plots(df, labels, evaluation, output_dir)
+    pd.Series(metrics, name="value").to_csv(
+        output_dir / "run_summary.csv", header=True
+    )
     return metrics
 
 
@@ -316,16 +263,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--data", type=Path, default=DEFAULT_DATA)
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument(
-        "--n-clusters",
-        type=int,
-        default=4,
-        help="Number of clusters to fit (2-8). Default: 4 for comparison with the original project.",
+        "--n-clusters", type=int, default=4,
+        help="Number of clusters to fit (2-8). Default: 4 for comparison with the original project."
     )
     parser.add_argument(
-        "--lookalikes",
-        type=int,
-        default=100,
-        help="Number of nearest non-reference records to export for illustration.",
+        "--lookalikes", type=int, default=100,
+        help="Number of nearest non-reference records to export for illustration."
     )
     return parser.parse_args()
 
