@@ -181,6 +181,11 @@ def run_analysis(
     n_clusters: int,
     lookalike_count: int,
 ) -> dict[str, float | int | str]:
+    if not 2 <= n_clusters <= 8:
+        raise ValueError("n_clusters must be between 2 and 8.")
+    if lookalike_count < 0:
+        raise ValueError("lookalike_count cannot be negative.")
+
     df = load_data(data_path)
     X = df[FEATURES].copy()
 
@@ -188,11 +193,7 @@ def run_analysis(
     X_scaled = scaler.fit_transform(X)
 
     evaluation = evaluate_cluster_counts(X_scaled, range(2, 9))
-    selected = evaluation.loc[
-        evaluation["n_clusters"] == n_clusters
-    ]
-    if selected.empty:
-        raise ValueError("n_clusters must be between 2 and 8.")
+    selected = evaluation.loc[evaluation["n_clusters"] == n_clusters]
 
     # Keep k explicit and configurable. The silhouette score is evidence for
     # comparison, not an automatic declaration of the 'correct' number of
@@ -219,6 +220,18 @@ def run_analysis(
     )
     profiles.to_csv(output_dir / "cluster_profiles.csv")
 
+    cluster_sizes = (
+        clustered["Cluster"]
+        .value_counts()
+        .sort_index()
+        .rename_axis("Cluster")
+        .reset_index(name="customer_count")
+    )
+    cluster_sizes["customer_share"] = (
+        cluster_sizes["customer_count"] / len(clustered)
+    ).round(4)
+    cluster_sizes.to_csv(output_dir / "cluster_sizes.csv", index=False)
+
     metrics: dict[str, float | int | str] = {
         "rows": int(len(df)),
         "selected_k": int(n_clusters),
@@ -236,6 +249,11 @@ def run_analysis(
         metrics["normalized_mutual_info_vs_synthetic_labels"] = float(
             normalized_mutual_info_score(df["True_Segment"], labels)
         )
+        pd.crosstab(
+            df["True_Segment"],
+            clustered["Cluster"],
+            normalize="index",
+        ).round(4).to_csv(output_dir / "synthetic_label_cluster_comparison.csv")
 
     # Optional nearest-centroid illustration. The reference label is used
     # only after clustering to define an illustrative cohort. The resulting
