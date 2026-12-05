@@ -69,6 +69,11 @@ def load_data(path: Path) -> pd.DataFrame:
 
     for column in FEATURES:
         df[column] = pd.to_numeric(df[column], errors="raise")
+        if not np.isfinite(df[column].to_numpy(dtype=float)).all():
+            raise ValueError(f"{column} contains non-finite values.")
+
+    if "True_Segment" in df.columns and df["True_Segment"].isna().any():
+        raise ValueError("True_Segment contains missing values.")
 
     # These checks describe the observed scale of this supplied dataset;
     # they are not universal business or credit-scoring rules.
@@ -186,6 +191,11 @@ def run_analysis(
     if lookalike_count < 0:
         raise ValueError("lookalike_count cannot be negative.")
 
+    if not 2 <= n_clusters <= 8:
+        raise ValueError("n_clusters must be between 2 and 8.")
+    if lookalike_count < 0:
+        raise ValueError("lookalike_count cannot be negative.")
+
     df = load_data(data_path)
     X = df[FEATURES].copy()
 
@@ -232,6 +242,18 @@ def run_analysis(
     ).round(4)
     cluster_sizes.to_csv(output_dir / "cluster_sizes.csv", index=False)
 
+    cluster_sizes = (
+        clustered["Cluster"]
+        .value_counts()
+        .sort_index()
+        .rename_axis("Cluster")
+        .reset_index(name="customer_count")
+    )
+    cluster_sizes["customer_share"] = (
+        cluster_sizes["customer_count"] / len(clustered)
+    ).round(4)
+    cluster_sizes.to_csv(output_dir / "cluster_sizes.csv", index=False)
+
     metrics: dict[str, float | int | str] = {
         "rows": int(len(df)),
         "selected_k": int(n_clusters),
@@ -249,6 +271,11 @@ def run_analysis(
         metrics["normalized_mutual_info_vs_synthetic_labels"] = float(
             normalized_mutual_info_score(df["True_Segment"], labels)
         )
+        pd.crosstab(
+            df["True_Segment"],
+            clustered["Cluster"],
+            normalize="index",
+        ).round(4).to_csv(output_dir / "synthetic_label_cluster_comparison.csv")
         pd.crosstab(
             df["True_Segment"],
             clustered["Cluster"],
