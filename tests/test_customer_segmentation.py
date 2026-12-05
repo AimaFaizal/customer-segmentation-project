@@ -7,7 +7,9 @@ import pytest
 
 from src.customer_segmentation import (
     FEATURES,
+    assess_seed_stability,
     evaluate_cluster_counts,
+    evaluate_scaling_sensitivity,
     load_data,
 )
 
@@ -79,3 +81,36 @@ def test_evaluation_returns_requested_cluster_counts() -> None:
     assert result["n_clusters"].tolist() == [2, 3, 4]
     assert result["silhouette_score"].between(-1, 1).all()
     assert result["inertia"].ge(0).all()
+
+
+
+def test_scaling_sensitivity_compares_both_scalers() -> None:
+    rng = np.random.default_rng(12)
+    X = pd.DataFrame(
+        np.vstack([
+            rng.normal(loc=-2, scale=0.2, size=(30, 2)),
+            rng.normal(loc=2, scale=0.2, size=(30, 2)),
+        ]),
+        columns=["feature_a", "feature_b"],
+    )
+
+    result = evaluate_scaling_sensitivity(X, n_clusters=2)
+
+    assert result["scaler"].tolist() == [
+        "StandardScaler", "RobustScaler", "partition_agreement"
+    ]
+    assert result.loc[:1, "silhouette_score"].between(-1, 1).all()
+
+
+def test_seed_stability_returns_valid_ari_range() -> None:
+    rng = np.random.default_rng(21)
+    X = np.vstack([
+        rng.normal(loc=-2, scale=0.2, size=(30, 2)),
+        rng.normal(loc=2, scale=0.2, size=(30, 2)),
+    ])
+
+    result = assess_seed_stability(X, n_clusters=2)
+
+    assert result["seed_runs"] == 5
+    assert -1 <= result["mean_pairwise_ari"] <= 1
+    assert -1 <= result["minimum_pairwise_ari"] <= 1
