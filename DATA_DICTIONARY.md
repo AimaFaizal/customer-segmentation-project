@@ -20,9 +20,12 @@ This document describes the columns in `customer_segmentation_dataset.csv` based
 - No missing values were found in the supplied file during the initial review.
 - CustomerID is unique in the supplied file.
 - The four supplied labels each occur 1,250 times.
-- Feature values are concentrated at some scale boundaries (notably Spending_Score, Credit_Score and Online_Activity).
+- 49.6% of `Spending_Score` values are at 1 and 43.7% are at 100.
+- 30.3% of `Credit_Score` values are at 300.
+- 55.4% of `Online_Activity` values are at 5.
+- `Annual_Income` ranges from approximately 20.47 to 131,334.05; the unusually low minimum should be investigated because the currency and generation method are undocumented.
 
-These are observations about the supplied CSV, not claims about a real customer population.
+These are observations about the supplied CSV, not claims about a real customer population. Boundary concentration may materially affect distance-based clustering and should be included in interpretation.
 
 ## Analytical handling
 
