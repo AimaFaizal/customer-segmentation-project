@@ -257,6 +257,7 @@ def run_analysis(
         raise ValueError("lookalike_count cannot be negative.")
 
     df = load_data(data_path)
+    output_dir.mkdir(parents=True, exist_ok=True)
     X = df[FEATURES].copy()
     X_scaled = StandardScaler().fit_transform(X)
 
